@@ -10,15 +10,18 @@
 # a phone runs: one jar runs on every Android from 12 (d8 --min-api 31). The
 # framework's hidden parts are reached by reflection or through the stubs
 # compiled with it (src/android/...), and :daemon-lint checks each call
-# against Android 12 (shellserver/lint). It stays pinned because the jar's
+# against the legacy API floor. The production default remains API 31; setting
+# DAEMON_MIN_API=26 makes a separate compatibility experiment and does not
+# change release builds. ANDROID_PLATFORM stays pinned because the jar's
 # bytes depend on it - constants are compiled in from it - and F-Droid's
-# rebuild must make the same bytes. (Until 1.2 this said it had to match the
-# device; it never did.)
+# rebuild must make the same production bytes.
 set -euo pipefail
 
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 ANDROID_PLATFORM="${ANDROID_PLATFORM:-36}"
 BUILD_TOOLS="${BUILD_TOOLS:-36.0.0}"
+DAEMON_MIN_API="${DAEMON_MIN_API:-31}"
+[[ "$DAEMON_MIN_API" =~ ^[0-9]+$ ]] || { echo "DAEMON_MIN_API must be an Android API level" >&2; exit 1; }
 
 # THE JAVAC MAJOR IS PART OF THE BUILD, and it is checked, not assumed.
 #
@@ -92,8 +95,8 @@ echo "javac: $JAVAC ($("$JAVAC" --version))"
 # every time. The `zip` step this replaced stamped in the build's wall-clock
 # time, which made every APK differ in this one asset and would have failed
 # F-Droid's reproducible-build check for no reason a person would ever find.
-echo "dexing with build-tools $BUILD_TOOLS"
+echo "dexing with build-tools $BUILD_TOOLS (minimum API $DAEMON_MIN_API)"
 find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
-"$D8" --lib "$ANDROID_JAR" --min-api 31 --output "$JAR" @"$OUT/classes.txt"
+"$D8" --lib "$ANDROID_JAR" --min-api "$DAEMON_MIN_API" --output "$JAR" @"$OUT/classes.txt"
 
 echo "built $JAR ($(wc -c < "$JAR" | tr -d ' ') bytes, sha256 $(shasum -a 256 "$JAR" | cut -c1-16)...)"
