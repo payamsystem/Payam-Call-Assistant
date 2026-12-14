@@ -49,10 +49,11 @@ jobs:
           path: experiments/auto-caller/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Publish GitHub prerelease
-        if: github.event_name == 'push' && github.ref == 'refs/heads/prototype/android-sim-call-audio-player'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'prototype/android-sim-call-audio-player' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v0.1.0-alpha.1
+          TARGET_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           cp experiments/auto-caller/app/build/outputs/apk/debug/app-debug.apk Payam-Call-Assistant-0.1.0-alpha.1.apk
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -62,4 +63,5 @@ jobs:
           gh release create "$TAG" Payam-Call-Assistant-0.1.0-alpha.1.apk \
             --title "Payam Call Assistant 0.1.0-alpha.1" \
             --notes "Experimental Android 8+ prototype. Places a user-initiated call through the handset SIM and lets the user manually play a selected audio file after the recipient answers. Audio transmission through speakerphone and handset microphone is device/firmware/carrier dependent and is not guaranteed. This is a debug build, not a production or store release." \
-            --prerelease
+            --prerelease \\
+            --target "$TARGET_SHA"
