@@ -53,7 +53,7 @@ final class AudioScene {
             AudioAttributes a = p.getAudioAttributes();
             int uid = orMinusOne(Voip.uidOf(p));
             players.add(new NotTaken.Player(uid, a.getUsage(), Voip.started(p), CallReport.player(uid, who(uid, me), a.getUsage(),
-                    a.getContentType(), a.getAllowedCapturePolicy(), hiddenInt(p, "getPlayerType"),
+                    a.getContentType(), AndroidCompat.allowedCapturePolicy(a), hiddenInt(p, "getPlayerType"),
                     hiddenInt(a, "getAllFlags"), deviceOf(p))));
         }
         List<NotTaken.Capture> captures = new ArrayList<>();
@@ -61,7 +61,7 @@ final class AudioScene {
             int uid = orMinusOne(Voip.uidOf(r));
             AudioDeviceInfo device = r.getAudioDevice();
             captures.add(new NotTaken.Capture(uid, CallReport.capture(uid, who(uid, me), r.getClientAudioSource(),
-                    r.isClientSilenced(), device == null ? -1 : device.getType(), format(r.getFormat()),
+                    AndroidCompat.isClientSilenced(r), device == null ? -1 : device.getType(), format(r.getFormat()),
                     format(r.getClientFormat()))));
         }
         return new Look(players, captures, audio.getMode(), heardThrough(audio));
@@ -82,8 +82,7 @@ final class AudioScene {
      */
     private static int heardThrough(AudioManager audio) {
         try {
-            AudioDeviceInfo device = audio.getCommunicationDevice();
-            return device == null ? -1 : device.getType();
+            return AndroidCompat.communicationDeviceType(audio);
         } catch (Throwable t) {
             return CallReport.NOT_ASKED;
         }

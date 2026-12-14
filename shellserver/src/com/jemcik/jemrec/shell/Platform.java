@@ -5,6 +5,7 @@ import com.genymobile.scrcpy.util.Ln;
 
 import android.content.Context;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.Handler;
 import android.telecom.TelecomManager;
 import android.telephony.SubscriptionManager;
@@ -597,6 +598,12 @@ final class Platform {
             return CallStates.SIM_UNKNOWN;
         }
         try {
+            if (Build.VERSION.SDK_INT < 31) {
+                // Before API 31 there is no public per-subscription call-state
+                // query. Preserve single/default-SIM detection rather than
+                // reporting every legacy call as unknown.
+                return CallStates.simState(new int[]{telephony.getCallState()});
+            }
             Context context = FakeContext.get();
             SubscriptionManager subscriptions = context.getSystemService(SubscriptionManager.class);
             Object list = subscriptions == null ? null
@@ -608,7 +615,11 @@ final class Platform {
                 for (int i = 0; i < ids.length; i++) {
                     TelephonyManager sim = telephony.createForSubscriptionId(ids[i]);
                     rebindTelephony(sim, context);
-                    states[i] = sim.getCallStateForSubscription();
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        states[i] = sim.getCallStateForSubscription();
+                    } else {
+                        states[i] = sim.getCallState();
+                    }
                 }
             }
             return CallStates.simState(states);

@@ -27,8 +27,10 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        // build.sh's d8 --min-api.
-        minSdk = 31
+        // Audit the daemon against its intended legacy floor. This is a lint-only
+        // module: it does not change build.sh, the production DEX, or the APK.
+        // The production daemon remains API 31+ until the API-26 findings are fixed.
+        minSdk = 26
     }
 
     buildFeatures { buildConfig = true }

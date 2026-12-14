@@ -7,9 +7,10 @@ import android.content.Context;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.telecom.TelecomManager;
-import android.telephony.TelephonyCallback;
+import android.telephony.PhoneStateListener;
 import android.telephony.TelephonyManager;
 
 import java.util.Set;
@@ -19,8 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * The phone's call state as this process hears it, fed to CallStates; and the
  * start of both watches, the phone's and the messenger apps'.
  */
-final class CallWatch extends TelephonyCallback
-        implements TelephonyCallback.CallStateListener {
+final class CallWatch extends PhoneStateListener {
 
     /**
      * Watch call state from HERE, so the app does not have to stay alive to.
@@ -91,9 +91,11 @@ final class CallWatch extends TelephonyCallback
             }
             // Into a field, never inline: the framework only holds it weakly.
             // See callWatch.
-            CallWatch watch = new CallWatch(audio, handler);
+            HandlerThread telephonyThread = new HandlerThread("jemrec-call-watch");
+            telephonyThread.start();
+            CallWatch watch = new CallWatch(audio, handler, telephonyThread.getLooper());
             callWatch = watch;
-            telephony.registerTelephonyCallback(watch.arrivals, watch);
+            telephony.listen(watch, PhoneStateListener.LISTEN_CALL_STATE);
             // At once: this runs on the main thread before its looper does,
             // and every state told is posted to it (Arrivals), so the looks
             // are set before the first state is handled - whose off-hook ends
@@ -178,6 +180,7 @@ final class CallWatch extends TelephonyCallback
     }
 
     private final AudioManager audio;
+    private final Handler handler;
     /** What the events mean - see CallStates; this class only feeds it. */
     private final CallStates states;
     /** The executor it is registered with: Telecom looked at as each state
@@ -198,8 +201,10 @@ final class CallWatch extends TelephonyCallback
     private final Runnable endCheck;
     private final Runnable simLook;
 
-    CallWatch(AudioManager audio, Handler handler) {
+    CallWatch(AudioManager audio, Handler handler, Looper telephonyLooper) {
+        super(telephonyLooper);
         this.audio = audio;
+        this.handler = handler;
         this.arrivals = new Arrivals(() -> {
             // Any call first: a phone call Telecom adds between the two asks
             // then reads as the phone's, not as an app's (review round 2 of
@@ -309,16 +314,12 @@ final class CallWatch extends TelephonyCallback
         // The answering machine follows the mode Android applies by it too
         // (AnswerMachine.pathApplied).
         try {
-            audio.addOnModeChangedListener(handler::post, mode -> {
-                states.audioModeChanged();
-                AnswerMachine machine = Answering.answerMachine;
-                if (machine != null) {
-                    machine.pathApplied(Checks.phoneCallPath(mode, Build.VERSION.SDK_INT));
-                }
-                // A mute kept for a call's end, given back once the mode
-                // has left it.
-                Answering.modeChanged(mode);
-            });
+            @Nullable AutoCloseable listener = AndroidCompat.listenForAudioMode(audio, handler::post,
+                    this::audioModeChanged);
+            if (listener == null) {
+                lastAudioMode = Integer.MIN_VALUE;
+                handler.postDelayed(modePoll, MODE_POLL_MS);
+            }
             // The listener tells changes only (AOSP's registerModeDispatcher
             // sends none on registering), and a call ringing silently makes
             // none - only a ring that sounds, or one Do Not Disturb lets
@@ -344,8 +345,46 @@ final class CallWatch extends TelephonyCallback
         }
     }
 
+    private static final long MODE_POLL_MS = 500L;
+    private int lastAudioMode;
+    private final Runnable modePoll = this::pollAudioMode;
+
+    private void audioModeChanged(int mode) {
+        lastAudioMode = mode;
+        states.audioModeChanged();
+        AnswerMachine machine = Answering.answerMachine;
+        if (machine != null) {
+            machine.pathApplied(Checks.phoneCallPath(mode, Build.VERSION.SDK_INT));
+        }
+        Answering.modeChanged(mode);
+    }
+
+    private void pollAudioMode() {
+        if (callWatch != this) {
+            return;
+        }
+        try {
+            int mode = audio.getMode();
+            if (mode != lastAudioMode) {
+                audioModeChanged(mode);
+            }
+        } catch (Throwable t) {
+            Ln.w("callwatch: could not poll audio mode: " + t);
+        }
+        if (callWatch == this) {
+            handler.postDelayed(modePoll, MODE_POLL_MS);
+        }
+    }
+
     @Override
-    public void onCallStateChanged(int state) {
+    public void onCallStateChanged(int state, String phoneNumber) {
+        // Capture Telecom's state on the telephony callback thread before
+        // handing the event to the main looper. This preserves Arrivals'
+        // ordering semantics from the former TelephonyCallback executor.
+        arrivals.execute(() -> handleCallState(state));
+    }
+
+    private void handleCallState(int state) {
         // Before anything else, so the self-test sees every event that
         // arrived, whatever came of it.
         callEvents.incrementAndGet();

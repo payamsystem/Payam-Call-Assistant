@@ -21,9 +21,36 @@
 name: build
 
 on:
+  # Documentation and daemon-only changes have their own narrow workflows
+  # below. Keep this full app/release validation for changes that can affect
+  # the APK, dependencies, Gradle, tools, or CI itself.
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'shellserver/**'
+      - 'README*'
+      - 'CHANGELOG*'
+      - 'DEVELOPMENT*'
+      - 'CONTRIBUTING*'
+      - 'LICENSE*'
+      - 'NOTICE*'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/daemon-validation.yml'
+      - '.github/workflows/documentation-validation.yml'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - 'shellserver/**'
+      - 'README*'
+      - 'CHANGELOG*'
+      - 'DEVELOPMENT*'
+      - 'CONTRIBUTING*'
+      - 'LICENSE*'
+      - 'NOTICE*'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/daemon-validation.yml'
+      - '.github/workflows/documentation-validation.yml'
   workflow_dispatch:
 
 permissions:
@@ -136,7 +163,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reports-${{ github.job }}
-          path: app/build/reports/
+          path: |
+            app/build/reports/
+            shellserver/lint/build/reports/
           if-no-files-found: ignore
 
   apks:

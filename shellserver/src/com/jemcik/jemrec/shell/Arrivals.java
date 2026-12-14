@@ -4,9 +4,9 @@ import java.util.concurrent.Executor;
 import java.util.function.IntSupplier;
 
 /**
- * The executor the call watch is registered with (CallWatch): Telecom looked
- * at on the binder thread each state arrives on, and the state handled where
- * the rest of the watch runs, with that look (CallStates.appsCall).
+ * The executor used by the call watcher (CallWatch): Telecom is queried on the
+ * dedicated telephony callback thread as each state arrives, then the state
+ * is handled on the main looper with that arrival-time look (CallStates.appsCall).
  *
  * Handled there, a state waits behind whatever that thread is doing - and
  * that can wait on Android's audio service: on the Android 13 AVD,

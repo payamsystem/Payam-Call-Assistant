@@ -67,13 +67,13 @@ final class MonoCallCapture implements AudioCapture {
         AudioRecord made;
         try {
             AudioRecord.Builder builder = new AudioRecord.Builder()
-                    .setContext(FakeContext.get())
                     .setAudioSource(MediaRecorder.AudioSource.VOICE_CALL)
                     .setAudioFormat(new AudioFormat.Builder()
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                             .setSampleRate(RATE)
                             .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
                             .build());
+            AndroidCompat.setAudioRecordContext(builder, FakeContext.get());
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (min > 0) {
                 builder.setBufferSizeInBytes(8 * min);

@@ -371,7 +371,7 @@ final class Voip {
         /** The mode as Android last said; read once at the start. */
         private int mode;
         /** Null when Android would not take it: then the mode is polled. */
-        private @Nullable AudioManager.OnModeChangedListener modeChanges;
+        private @Nullable AutoCloseable modeChanges;
         /** A tick is posted, so a mode change does not start a second loop. */
         private boolean ticking;
         private @Nullable String active;
@@ -403,12 +403,13 @@ final class Voip {
 
         void start() {
             try {
-                AudioManager.OnModeChangedListener changes = changed -> {
+                modeChanges = AndroidCompat.listenForAudioMode(audio, handler::post, changed -> {
                     mode = changed;
                     wake();
-                };
-                audio.addOnModeChangedListener(handler::post, changes);
-                modeChanges = changes;
+                });
+                if (modeChanges == null) {
+                    Ln.w("voip: audio mode callback unavailable; polling the mode instead");
+                }
                 Ln.i("voip: watching for a call (told of audio mode changes)");
             } catch (Throwable t) {
                 Ln.w("voip: no audio mode callback; polling the mode instead: " + t);
@@ -443,7 +444,7 @@ final class Voip {
         void stop() {
             if (modeChanges != null) {
                 try {
-                    audio.removeOnModeChangedListener(modeChanges);
+                    modeChanges.close();
                 } catch (Throwable t) {
                     Ln.w("voip: could not drop the audio mode callback: " + t);
                 }
@@ -691,7 +692,7 @@ final class Voip {
     private static @Nullable Integer silencedCapture(AudioManager audio, java.util.function.IntPredicate which) {
         for (AudioRecordingConfiguration r : audio.getActiveRecordingConfigurations()) {
             Integer uid = uidOf(r);
-            if (uid != null && uid != android.os.Process.myUid() && r.isClientSilenced() && which.test(uid)) {
+            if (uid != null && uid != android.os.Process.myUid() && AndroidCompat.isClientSilenced(r) && which.test(uid)) {
                 return uid;
             }
         }
@@ -917,14 +918,13 @@ final class Voip {
                     .setSampleRate(SAMPLE_RATE)
                     .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
                     .build();
-            return new AudioRecord.Builder()
-                    .setContext(FakeContext.get())
+            AudioRecord.Builder builder = new AudioRecord.Builder()
                     .setAudioSource(MediaRecorder.AudioSource.MIC)
-                    .setAudioFormat(format)
-                    .setPrivacySensitive(false)
-                    .setBufferSizeInBytes(8 * AudioRecord.getMinBufferSize(
-                            SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT))
-                    .build();
+                    .setAudioFormat(format);
+            AndroidCompat.setAudioRecordContext(builder, FakeContext.get());
+            AndroidCompat.setPrivacySensitive(builder, false);
+            return builder.setBufferSizeInBytes(8 * AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)).build();
         }
 
         /** The microphone opened again once after its record failed. */
@@ -947,8 +947,9 @@ final class Voip {
                 return;
             }
             try {
-                android.media.AudioRecordingConfiguration config = mic.getActiveRecordingConfiguration();
-                if (config != null && config.isClientSilenced()) {
+                @Nullable android.media.AudioRecordingConfiguration config =
+                        AndroidCompat.activeRecordingConfiguration(mic);
+                if (config != null && AndroidCompat.isClientSilenced(config)) {
                     silencedNoted = true;
                     Ln.w("voip: our microphone is silenced by Android for another capture");
                     CallReport report = Reports.lastReport;
@@ -1133,8 +1134,7 @@ final class Voip {
                 if (mode != AudioManager.MODE_IN_CALL && mode != AudioManager.MODE_IN_COMMUNICATION) {
                     return;
                 }
-                android.media.AudioDeviceInfo device = am.getCommunicationDevice();
-                type = device == null ? -1 : device.getType();
+                type = AndroidCompat.communicationDeviceType(am);
             } catch (Throwable t) {
                 return; // unable to ask: nothing to say, as the scene says it
             }

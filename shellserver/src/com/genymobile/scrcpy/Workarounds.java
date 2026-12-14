@@ -7,7 +7,6 @@ import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Application;
 import android.app.Instrumentation;
-import android.content.AttributionSource;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.media.AudioAttributes;
@@ -230,12 +229,14 @@ public final class Workarounds {
                         0L);
             } else {
                 // Assume `context` is never `null`
-                AttributionSource attributionSource = FakeContext.get().getAttributionSource();
+                Object attributionSource = FakeContext.get().getClass()
+                        .getMethod("getAttributionSource").invoke(FakeContext.get());
 
                 // Assume `attributionSource.getPackageName()` is never null
 
                 // ScopedParcelState attributionSourceState = attributionSource.asScopedParcelState()
-                Method asScopedParcelStateMethod = AttributionSource.class.getDeclaredMethod("asScopedParcelState");
+                Method asScopedParcelStateMethod = attributionSource.getClass()
+                        .getDeclaredMethod("asScopedParcelState");
                 asScopedParcelStateMethod.setAccessible(true);
 
                 try (AutoCloseable attributionSourceState = (AutoCloseable) asScopedParcelStateMethod.invoke(attributionSource)) {
