@@ -64,7 +64,7 @@ class QuickPostsTest {
     @Before fun create() {
         ShadowLog.clear()
         CallMonitorService.watchFor = { _, _ -> null }
-        CallMonitorService.listenToMode = { _, _ -> }
+        CallMonitorService.listenToMode = { _, _ -> null }
         // The service's jobs never get a turn - a save, a cable's watch: the
         // posts here are the starts' own and the one more.
         CallMonitorService.dispatcher = Executor { }.asCoroutineDispatcher()

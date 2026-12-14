@@ -87,14 +87,14 @@ class CallMonitorServiceTest {
 
     /** The audio-mode listener the service registered, as Android would
      *  hold it. */
-    private var modeListener: android.media.AudioManager.OnModeChangedListener? = null
+    private var modeListener: AudioModeChangeListener? = null
 
     @Before fun create() {
         ShadowLog.clear()
         // No watch on the recorder unless a test asks for one: the real one
         // pings and revives on its own time (RecorderWatch).
         CallMonitorService.watchFor = { _, _ -> null }
-        CallMonitorService.listenToMode = { _, listener -> modeListener = listener }
+        CallMonitorService.listenToMode = { _, listener -> modeListener = listener; AutoCloseable {} }
         work = ServiceWork.install()
         controller = Robolectric.buildService(CallMonitorService::class.java).create()
         listening.launch { RecordingLibrary.changed.collect { announced += it } }
