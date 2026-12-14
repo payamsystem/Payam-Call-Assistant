@@ -2,9 +2,9 @@
 
 # ممیزی سازگاری اندروید ۸ و ۹ — فاز A
 
-Status: source inventory only. No minimum SDK, runtime behavior, dependency version, or daemon build setting is changed by this document.
+Status: source inventory plus a lint-only API-floor probe. The app minSdk, production daemon DEX floor, runtime behavior, and dependency versions are unchanged.
 
-وضعیت: فقط فهرست‌برداری از سورس. این سند هیچ مقدار حداقل SDK، رفتار زمان اجرا، نسخه وابستگی یا تنظیم ساخت دیمون را تغییر نمی‌دهد.
+وضعیت: فهرست‌برداری سورس به‌همراه آزمایش حداقل API در ماژول lint. حداقل SDK برنامه، کف DEX تولیدی دیمون، رفتار زمان اجرا و نسخه وابستگی‌ها بدون تغییر مانده‌اند.
 
 ## Executive finding / نتیجه اصلی
 
