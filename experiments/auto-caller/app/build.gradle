@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'ir.psqh.payamautocaller'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'ir.psqh.payamautocaller'
+        minSdk 26
+        targetSdk 28
+        versionCode 1
+        versionName '0.1.0'
+    }
+}

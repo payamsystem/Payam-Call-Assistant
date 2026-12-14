@@ -1,0 +1,67 @@
+name: auto-caller-prototype
+
+on:
+  pull_request:
+    paths:
+      - 'experiments/auto-caller/**'
+      - '.github/workflows/auto-caller-prototype.yml'
+  push:
+    branches:
+      - main
+      - 'prototype/**'
+    paths:
+      - 'experiments/auto-caller/**'
+      - '.github/workflows/auto-caller-prototype.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-caller-prototype-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          gradle-version: '8.7'
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build isolated prototype
+        run: gradle -p experiments/auto-caller --no-daemon assembleDebug
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: payam-auto-caller-debug
+          path: experiments/auto-caller/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Publish GitHub prerelease
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'prototype/android-sim-call-audio-player' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v0.1.0-alpha.1
+          TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          cp experiments/auto-caller/app/build/outputs/apk/debug/app-debug.apk Payam-Call-Assistant-0.1.0-alpha.1.apk
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite it."
+            exit 1
+          fi
+          gh release create "$TAG" Payam-Call-Assistant-0.1.0-alpha.1.apk \
+            --title "Payam Call Assistant 0.1.0-alpha.1" \
+            --notes "Experimental Android 8+ prototype. Places a user-initiated call through the handset SIM and lets the user manually play a selected audio file after the recipient answers. Audio transmission through speakerphone and handset microphone is device/firmware/carrier dependent and is not guaranteed. This is a debug build, not a production or store release." \
+            --prerelease \\
+            --target "$TARGET_SHA"
