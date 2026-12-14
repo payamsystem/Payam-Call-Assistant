@@ -115,7 +115,7 @@ final class PhoneCapture implements AudioCapture {
 
     // Set by start(), read by stop() on another thread.
     private volatile @Nullable ScheduledExecutorService modeThread;
-    private volatile @Nullable AudioManager.OnModeChangedListener modeListener;
+    private volatile @Nullable AutoCloseable modeListener;
 
     // The mode's thread's.
     private @Nullable ScheduledFuture<?> decision;
@@ -227,9 +227,25 @@ final class PhoneCapture implements AudioCapture {
         // Listening first: a change that comes while the first ask waits is
         // then decided after it, never lost between the two.
         try {
-            AudioManager.OnModeChangedListener listener = mode -> modeChanged(mode);
-            am.addOnModeChangedListener(thread, listener);
+            AutoCloseable listener = AndroidCompat.listenForAudioMode(am, thread, this::modeChanged);
             modeListener = listener;
+            if (listener == null) {
+                // Android 8/9 have no mode-change callback. Poll only while
+                // this call capture is alive, and feed changes through the
+                // same settle/recheck path as the modern callback.
+                final int[] lastMode = {am.getMode()};
+                thread.scheduleWithFixedDelay(() -> {
+                    try {
+                        int mode = am.getMode();
+                        if (mode != lastMode[0]) {
+                            lastMode[0] = mode;
+                            modeChanged(mode);
+                        }
+                    } catch (Throwable t) {
+                        Ln.w("recording: could not poll audio mode: " + t);
+                    }
+                }, 250L, 250L, TimeUnit.MILLISECONDS);
+            }
         } catch (Throwable t) {
             Ln.w("recording: no audio mode callback, so the call stays the way its first mode put it: " + t);
             report.note("no audio mode callback: " + t);
@@ -517,11 +533,10 @@ final class PhoneCapture implements AudioCapture {
             waiting = next;
             next = null;
         }
-        AudioManager am = audio;
-        AudioManager.OnModeChangedListener listener = modeListener;
-        if (am != null && listener != null) {
+        AutoCloseable listener = modeListener;
+        if (listener != null) {
             try {
-                am.removeOnModeChangedListener(listener);
+                listener.close();
             } catch (Throwable ignored) {
                 // Gone with the process soon enough; it only ever posts here.
             }
