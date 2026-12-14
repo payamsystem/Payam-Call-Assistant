@@ -35,7 +35,9 @@ on:
       - 'CONTRIBUTING*'
       - 'LICENSE*'
       - 'NOTICE*'
-      - '.github/workflows/**'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/daemon-validation.yml'
+      - '.github/workflows/documentation-validation.yml'
   pull_request:
     paths-ignore:
       - 'docs/**'
@@ -46,7 +48,9 @@ on:
       - 'CONTRIBUTING*'
       - 'LICENSE*'
       - 'NOTICE*'
-      - '.github/workflows/**'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/daemon-validation.yml'
+      - '.github/workflows/documentation-validation.yml'
   workflow_dispatch:
 
 permissions:
