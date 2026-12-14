@@ -115,7 +115,7 @@ final class AnswerEffects implements AnswerMachine.Effects {
     @SuppressWarnings("deprecation")
     public void hangUp() {
         try {
-            Ln.i("answer: endCall -> " + telecom.endCall());
+            Ln.i("answer: endCall -> " + AndroidCompat.endCall(telecom, phone));
         } catch (Throwable t) {
             Ln.e("answer: endCall failed", t);
         }
