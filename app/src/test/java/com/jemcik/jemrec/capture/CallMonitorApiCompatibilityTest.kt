@@ -1,6 +1,5 @@
 package com.jemcik.jemrec.capture
 
-import android.os.Build
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
