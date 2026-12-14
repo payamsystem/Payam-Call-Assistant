@@ -6,7 +6,9 @@ on:
       - 'experiments/auto-caller/**'
       - '.github/workflows/auto-caller-prototype.yml'
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'prototype/**'
     paths:
       - 'experiments/auto-caller/**'
       - '.github/workflows/auto-caller-prototype.yml'
