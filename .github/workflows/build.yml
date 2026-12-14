@@ -21,9 +21,30 @@
 name: build
 
 on:
+  # Documentation and daemon-only changes have their own narrow workflows
+  # below. Keep this full app/release validation for changes that can affect
+  # the APK, dependencies, Gradle, tools, or CI itself.
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'shellserver/**'
+      - 'README*'
+      - 'CHANGELOG*'
+      - 'DEVELOPMENT*'
+      - 'CONTRIBUTING*'
+      - 'LICENSE*'
+      - 'NOTICE*'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - 'shellserver/**'
+      - 'README*'
+      - 'CHANGELOG*'
+      - 'DEVELOPMENT*'
+      - 'CONTRIBUTING*'
+      - 'LICENSE*'
+      - 'NOTICE*'
   workflow_dispatch:
 
 permissions:
