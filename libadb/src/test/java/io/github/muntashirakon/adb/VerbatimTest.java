@@ -37,7 +37,8 @@ public class VerbatimTest {
     /** JemRec's own files in the tree, not upstream's. */
     private static final Set<String> OURS = new HashSet<>(Arrays.asList(
             "src/test/java/io/github/muntashirakon/adb/VerbatimTest.java",
-            "src/test/java/io/github/muntashirakon/adb/OpenTest.java"));
+            "src/test/java/io/github/muntashirakon/adb/OpenTest.java",
+            "src/test/java/io/github/muntashirakon/adb/AdbProtocolCompatibilityTest.java"));
 
     @Test
     public void everyFileIsTheTagsButThePatchedOnes() throws Exception {
