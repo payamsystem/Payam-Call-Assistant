@@ -7,6 +7,7 @@ import android.content.Context;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.telecom.TelecomManager;
 import android.telephony.PhoneStateListener;
@@ -90,7 +91,9 @@ final class CallWatch extends PhoneStateListener {
             }
             // Into a field, never inline: the framework only holds it weakly.
             // See callWatch.
-            CallWatch watch = new CallWatch(audio, handler);
+            HandlerThread telephonyThread = new HandlerThread("jemrec-call-watch");
+            telephonyThread.start();
+            CallWatch watch = new CallWatch(audio, handler, telephonyThread.getLooper());
             callWatch = watch;
             telephony.listen(watch, PhoneStateListener.LISTEN_CALL_STATE);
             // At once: this runs on the main thread before its looper does,
@@ -198,7 +201,8 @@ final class CallWatch extends PhoneStateListener {
     private final Runnable endCheck;
     private final Runnable simLook;
 
-    CallWatch(AudioManager audio, Handler handler) {
+    CallWatch(AudioManager audio, Handler handler, Looper telephonyLooper) {
+        super(telephonyLooper);
         this.audio = audio;
         this.handler = handler;
         this.arrivals = new Arrivals(() -> {
@@ -374,6 +378,13 @@ final class CallWatch extends PhoneStateListener {
 
     @Override
     public void onCallStateChanged(int state, String phoneNumber) {
+        // Capture Telecom's state on the telephony callback thread before
+        // handing the event to the main looper. This preserves Arrivals'
+        // ordering semantics from the former TelephonyCallback executor.
+        arrivals.execute(() -> handleCallState(state));
+    }
+
+    private void handleCallState(int state) {
         // Before anything else, so the self-test sees every event that
         // arrived, whatever came of it.
         callEvents.incrementAndGet();
