@@ -35,6 +35,7 @@ on:
       - 'CONTRIBUTING*'
       - 'LICENSE*'
       - 'NOTICE*'
+      - '.github/workflows/**'
   pull_request:
     paths-ignore:
       - 'docs/**'
@@ -45,6 +46,7 @@ on:
       - 'CONTRIBUTING*'
       - 'LICENSE*'
       - 'NOTICE*'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
