@@ -30,3 +30,8 @@ jobs:
         run: ./gradlew :daemon-tests:test
       - name: Lint daemon against the Android 8 API floor
         run: ./gradlew :daemon-lint:lint
+      - name: Compile and dex the daemon with an experimental API 26 floor
+        # The release default in build.sh remains API 31. This proves only
+        # that the daemon can be compiled/dexed for API 26, not that hidden
+        # shell APIs or call-audio routes work on a physical phone.
+        run: DAEMON_MIN_API=26 ./shellserver/build.sh
