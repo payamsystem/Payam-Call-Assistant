@@ -8,9 +8,9 @@ Status: source inventory only. No minimum SDK, runtime behavior, dependency vers
 
 ## Executive finding / نتیجه اصلی
 
-The current application cannot install on Android 8 or 9. This is not a single Gradle setting: the app module and the vendored ADB library both declare `minSdk = 31`; the shell daemon is dexed with `d8 --min-api 31`; and the daemon lint module also treats API 31 as its floor. Lowering only the app's `minSdk` would produce an APK whose library/daemon assumptions are still Android 12+.
+The current application cannot install on Android 8 or 9. This is not a single Gradle setting: the app module and the vendored ADB library both declare `minSdk = 31`; the shell daemon is dexed with `d8 --min-api 31`; while the daemon lint module now audits from API 26 in this follow-up branch; the production daemon DEX remains API 31+. Lowering only the app's `minSdk` would produce an APK whose library/daemon assumptions are still Android 12+.
 
-برنامه فعلی روی اندروید ۸ و ۹ نصب نمی‌شود. مانع فقط یک تنظیم Gradle نیست: ماژول برنامه و کتابخانه ADB هر دو `minSdk = 31` دارند؛ دیمون با `d8 --min-api 31` ساخته می‌شود؛ و ماژول lint دیمون نیز API 31 را حداقل فرض می‌کند. پایین‌آوردن صرفِ `minSdk` برنامه، APK سازگار تولید نمی‌کند.
+برنامه فعلی روی اندروید ۸ و ۹ نصب نمی‌شود. مانع فقط یک تنظیم Gradle نیست: ماژول برنامه و کتابخانه ADB هر دو `minSdk = 31` دارند؛ دیمون با `d8 --min-api 31` ساخته می‌شود؛ و ماژول lint دیمون در این شاخه تکمیلی از API 26 ممیزی می‌کند؛ با این حال DEX تولیدی دیمون همچنان API 31 به بالا است. پایین‌آوردن صرفِ `minSdk` برنامه، APK سازگار تولید نمی‌کند.
 
 ## Confirmed inventory / موارد تأییدشده
 
@@ -19,7 +19,7 @@ The current application cannot install on Android 8 or 9. This is not a single G
 | App | `app/build.gradle.kts`: `minSdk = 31` | Install blocked before runtime. |
 | ADB library | `libadb/build.gradle.kts`: `minSdk = 31` | App dependency floor remains 31 until a compatible library variant/build is made. |
 | Daemon DEX | `shellserver/build.sh`: `d8 --min-api 31` | DEX output is explicitly built for API 31+, not API 26/28. |
-| Daemon API lint | `shellserver/lint/build.gradle.kts`: `minSdk = 31` | Existing NewApi gate does not audit compatibility below API 31. |
+| Daemon API lint | `shellserver/lint/build.gradle.kts`: lint-only `minSdk = 26` in this follow-up; production DEX remains `--min-api 31`. | NewApi/InlinedApi now checks daemon references against the Android 8 floor; this does not change the shipped daemon. |
 | Audio recorder | `AudioRawRecorder.record()` disables audio below API 30; `AudioDirectCapture.checkCompatibility()` also rejects pre-30 | Even a successfully launched legacy daemon would not record through this path on Android 8/9. |
 | Phone capture | `PhoneCapture.start()` registers `AudioManager.OnModeChangedListener` | API 31 reference must be isolated or replaced for a lower-floor daemon; current daemon floor hides this risk. |
 | Workarounds | `Workarounds.apply()` already guards `ConfigurationController` setup at API 31; other framework internals are accessed reflectively | Some compatibility intent exists, but reflection names/signatures and hidden API access still need per-version verification. |
