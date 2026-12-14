@@ -16,13 +16,17 @@ Verified constraints on `main`:
 - `shellserver/build.sh`: daemon is dexed with `d8 --min-api 31`.
 - The current transport is built around the phone's local `adbd`, ADB TLS/Wireless debugging discovery, and a shell-side daemon.
 - `AdbTransport` documents a classic ADB TCP port (5555) as a fallback, but this is not equivalent to a universally available Android 8/9 transport. The port must actually be enabled/listening and the current code's port-discovery/authorization assumptions must be validated on target devices.
+- **Useful discovery:** vendored `libadb` implements both classic ADB RSA `AUTH` challenge handling and the `STLS` transition. Its `PairingConnectionCtx` uses SPAKE2/TLS 1.3 for Wireless debugging pairing and explicitly notes TLS 1.3 is unavailable before Android 9 without a custom Conscrypt provider. Classic RSA authentication and Wireless-debugging SPAKE2 pairing are different flows; the latter must not be treated as a requirement for an Android 8 legacy connection.
+- This is promising for a legacy classic-TCP proof, not proof that the app can enable or reach that port on an ordinary unconfigured phone. The existing `AdbTransport` connection, protocol negotiation, key acceptance, and shell proof must be tested end-to-end on API 26 and 28.
 - The daemon runs after startup and exchanges data over loopback. ADB is used to launch/maintain it; call audio is not streamed over ADB for every call.
 
 موارد تأییدشده در شاخه اصلی:
 - حداقل نسخه اپ و ماژول libadb برابر API 31 است.
 - دیمون ضبط با حداقل API 31 به DEX تبدیل می‌شود.
 - ارتباط فعلی بر مبنای adbd محلی، ADB و کشف سرویس Wireless debugging طراحی شده است.
-- کد یک مسیر TCP کلاسیک ADB (از جمله پورت ۵۵۵۵) را می‌شناسد؛ اما این مسیر روی همه گوشی‌های Android 8/9 به‌صورت پیش‌فرض فعال نیست. فعال‌بودن پورت، روش احراز هویت و امکان راه‌اندازی دیمون باید روی دستگاه واقعی اثبات شود.
+- کد یک مسیر TCP کلاسیک ADB (از جمله پورت ۵۵۵۵) را می‌شناسد؛ اما این مسیر روی همه گوشی‌های Android 8/9 به‌صورت پیش‌فرض فعال نیست.
+- **کشف امیدوارکننده:** کتابخانه vendored پروژه هم احراز هویت کلاسیک RSA از نوع `AUTH` و هم گذار `STLS` را پیاده‌سازی کرده است. در مقابل، Pairing مربوط به Wireless debugging از SPAKE2 و TLS 1.3 استفاده می‌کند و مستندات خود کتابخانه محدودیت TLS 1.3 پیش از Android 9 را ذکر می‌کنند. این دو مسیر یکی نیستند؛ برای Android 8 نباید Pairing جدید را شرط مسیر قدیمی بدانیم.
+- این موضوع امکان آزمایش مسیر کلاسیک را امیدوارکننده می‌کند، اما ثابت نمی‌کند پورت روی گوشی عادی فعال یا قابل دسترسی است. اتصال واقعی، مذاکره پروتکل، پذیرش کلید و اثبات shell باید روی API 26 و 28 آزمایش شود.
 - پس از راه‌اندازی دیمون، داده از طریق سوکت loopback منتقل می‌شود و قرار نیست برای هر تماس، صدا از مسیر ADB عبور کند.
 
 ## 2. What must not be done / کارهایی که نباید انجام شوند
