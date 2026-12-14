@@ -88,6 +88,20 @@ import java.util.concurrent.atomic.AtomicLong
  * which is not a broadcast, so nothing filters it, and is one of the starts
  * Android 12 still permits from the background.
  */
+internal fun interface AudioModeChangeListener {
+    fun onModeChanged(mode: Int)
+}
+
+/** Keeps API-31 audio listener types out of CallMonitorService's load-time signatures. */
+private object AudioModeListenerApi31 {
+    fun register(context: Context, listener: AudioModeChangeListener): AutoCloseable {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val platformListener = AudioManager.OnModeChangedListener(listener::onModeChanged)
+        audio.addOnModeChangedListener(context.mainExecutor, platformListener)
+        return AutoCloseable { audio.removeOnModeChangedListener(platformListener) }
+    }
+}
+
 class CallMonitorService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -228,11 +242,13 @@ class CallMonitorService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var modeRegistration: AutoCloseable? = null
+
     override fun onCreate() {
         super.onCreate()
         running = true
         createChannel()
-        runCatching { listenToMode(this, modeChanged) }
+        modeRegistration = runCatching { listenToMode(this, modeChanged) }.getOrNull()
     }
 
     /**
@@ -259,7 +275,7 @@ class CallMonitorService : Service() {
      * (addOnModeChangedListener, API 31).
      */
     @VisibleForTesting
-    internal val modeChanged = AudioManager.OnModeChangedListener { mode ->
+    internal val modeChanged = AudioModeChangeListener { mode ->
         // Said: what the call's end and the next start are judged by - the
         // emulators' quick redial never passed normal, inferred: the end-of-
         // call tone keeps the call's mode (review round 28).
@@ -730,7 +746,8 @@ class CallMonitorService : Service() {
     }
 
     override fun onDestroy() {
-        runCatching { getSystemService(AudioManager::class.java).removeOnModeChangedListener(modeChanged) }
+        runCatching { modeRegistration?.close() }
+        modeRegistration = null
         main.removeCallbacks(again)
         button.close()
         running = false
@@ -1527,8 +1544,7 @@ class CallMonitorService : Service() {
                 .addAction(messageAction("Hang up", R.drawable.ic_notify_call_end, ACTION_HANG_UP, ticket))
         }
         notice.recordTicket?.let { builder.addAction(RecordPrompt.keptRecord(this, it)) }
-        val notification: Notification = builder
-            // IMMEDIATE, or Android 12+ sits on a foreground service's
+        // IMMEDIATE, or Android 12+ sits on a foreground service's
             // notification for ten seconds before showing it - a deferral meant
             // to spare short background jobs a flash of UI. Measured on a real
             // call: the service started at 14:53:53.364 and the system enqueued
@@ -1544,11 +1560,14 @@ class CallMonitorService : Service() {
             // CableWatch.WATCH_MS, under those ten seconds, so a phone put on
             // a charger shows nothing at all. One that took the recorder down
             // takes longer, and then it shows.
-            .setForegroundServiceBehavior(
+        val notificationBuilder = builder
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            notificationBuilder.setForegroundServiceBehavior(
                 if (notice.deferred) Notification.FOREGROUND_SERVICE_DEFERRED
                 else Notification.FOREGROUND_SERVICE_IMMEDIATE,
             )
-            .build()
+        }
+        val notification: Notification = notificationBuilder.build()
 
         // Taken before the post: one that waits for Android's lock is no less
         // close to the one before, and the wait is when the first is lost.
@@ -1789,8 +1808,8 @@ class CallMonitorService : Service() {
          *  AudioManager tells no listener, and a registration taken out
          *  failed no test (review round 12). */
         @VisibleForTesting
-        internal var listenToMode: (Context, AudioManager.OnModeChangedListener) -> Unit = { context, listener ->
-            context.getSystemService(AudioManager::class.java).addOnModeChangedListener(context.mainExecutor, listener)
+        internal var listenToMode: (Context, AudioModeChangeListener) -> AutoCloseable? = { context, listener ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) AudioModeListenerApi31.register(context, listener) else null
         }
 
         /** Whether the recorder answers as a call leaves its mode with the
