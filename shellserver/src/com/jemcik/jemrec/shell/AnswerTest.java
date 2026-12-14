@@ -87,7 +87,7 @@ final class AnswerTest {
             return true;
         }
         try {
-            return Hop.inTime("jemrec-emergency-check", () -> telephony.isEmergencyNumber(number),
+            return Hop.inTime("jemrec-emergency-check", () -> AndroidCompat.isEmergencyNumber(telephony, number),
                     EMERGENCY_CHECK_MS);
         } catch (java.util.concurrent.TimeoutException t) {
             Ln.w("answer: could not tell whether the test's number is an emergency number: no answer in "
