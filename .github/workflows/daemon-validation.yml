@@ -1,0 +1,32 @@
+name: daemon-validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'shellserver/**'
+      - '.github/workflows/daemon-validation.yml'
+  pull_request:
+    paths:
+      - 'shellserver/**'
+      - '.github/workflows/daemon-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daemon-validation-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  daemon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/android-sdk
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Test daemon decisions and protocol-independent logic
+        run: ./gradlew :daemon-tests:test
+      - name: Lint daemon against the Android 8 API floor
+        run: ./gradlew :daemon-lint:lint
