@@ -33,7 +33,7 @@
 
 ## مانع معماری اصلی
 
-1. **Wireless debugging:** روش pairing و اتصال داخلی ADB این پروژه بر Wireless debugging خود گوشی متکی است. این قابلیت در Android 11 (API 30) معرفی شده و در Android 8 و 9 وجود ندارد. بنابراین transport فعلی روی این نسخه‌ها قابل استفاده نیست.
+1. **مسیر ADB کلاسیک و Wireless debugging:** کد Revive یک مسیر اتصال از طریق پورت کلاسیک adbd نیز دارد که به Wireless debugging وابسته نیست؛ اما فقط وقتی قابل استفاده است که adbd روی پورت TCP پیکربندی‌شده‌ای گوش کند و propertyهای خود adbd همان پورت را تأیید کنند (در کد: `service.adb.tcp.port` و در صورت خالی بودن `persist.adb.tcp.port`). اگر چنین پورتی تنظیم نشده باشد، روی گوشی معمولی مسیر کلاسیک در دسترس نیست. مسیر pairing/Wireless debugging نیز در Android 8/9 وجود ندارد. هنوز با سورس فعلی نمی‌توان پشتیبانی این مسیر کلاسیک را روی Android 8 یا 9 تأیید کرد؛ باید روی دستگاه واقعی و نسخه دقیق adbd آزمایش شود.
 2. **Shell daemon:** daemon فعلی با `--min-api 31` ساخته می‌شود و کد آن برای کف Android 12 lint می‌شود. پایین آوردن minSdk اپ، این daemon را سازگار نمی‌کند.
 3. **دسترسی صدای تماس:** Android API عمومی و یکسانی برای دریافت صدای دوطرفه تماس سیم‌کارتی توسط برنامه عادی ارائه نمی‌کند. نتیجه به مسیر صوتی، firmware، سازنده و امتیازهای سیستمی دستگاه وابسته است.
 4. **منشی تلفنی:** منشی فعلی فقط یک صفحه تنظیمات نیست؛ daemon تماس را مدیریت می‌کند، greeting را به مسیر صوتی تماس می‌فرستد و پیام تماس‌گیرنده را ضبط می‌کند. APIهای عمومی screening به‌تنهایی امکان پاسخ‌گویی صوتی و تزریق صدای greeting به هر تماس سیم‌کارتی را نمی‌دهند.
@@ -107,10 +107,11 @@ The product goal is to make the shared app core installable on Android 8.0 (API 
 - `DaemonLauncher.kt`: starts the embedded daemon through an ADB shell transport.
 - `AnsweringMachine.kt`: stores settings and makes app-side decisions; the daemon performs the actual call handling, greeting playback and message capture.
 - `AndroidManifest.xml`: declares foreground-service types and services that need a compatibility review for older releases.
+- `CallMonitorService.kt`: references `AudioManager.OnModeChangedListener` / `addOnModeChangedListener` (API 31) and calls `Notification.Builder.setForegroundServiceBehavior(...)` (API 31). The listener type, registration and removal must be isolated behind an API-31 implementation or another load-safe abstraction; the notification call must be guarded and omitted below API 31.
 
 ## Main architectural blockers
 
-1. The current transport depends on Android Wireless debugging, introduced in Android 11/API 30; Android 8 and 9 do not provide it.
+1. The transport has two paths, not Wireless debugging alone. Revive can connect through adbd's classic TCP port without Wireless debugging, but only when adbd is configured to listen on a port confirmed by its own properties (`service.adb.tcp.port`, falling back to `persist.adb.tcp.port`). A normal phone with no such configured port has no classic-port route. The pairing/Wireless debugging path is unavailable on Android 8/9. Whether the classic-port route works on Android 8 or 9 remains unverified and must be tested against real devices and their adbd builds.
 2. The daemon is built with API 31 as its minimum runtime API.
 3. Ordinary third-party apps do not have a universal public API for capturing both sides of cellular calls. Results depend on device firmware, audio routing and privileged/OEM capabilities.
 4. The answering machine depends on the daemon's call control and audio path. Call-screening APIs alone do not provide a universal way to answer a cellular call and inject a greeting.
