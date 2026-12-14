@@ -34,7 +34,7 @@ final class AndroidCompat {
      * on Android releases where the callback does not exist; callers must keep
      * their bounded polling fallback in that case.
      */
-    static AutoCloseable listenForAudioMode(AudioManager audio, Executor executor,
+    static @Nullable AutoCloseable listenForAudioMode(AudioManager audio, Executor executor,
             Consumer<Integer> onModeChanged) {
         try {
             Class<?> listenerType = Class.forName("android.media.AudioManager$OnModeChangedListener");
@@ -93,7 +93,7 @@ final class AndroidCompat {
         return Boolean.TRUE.equals(value);
     }
 
-    static AudioRecordingConfiguration activeRecordingConfiguration(AudioRecord record) {
+    static @Nullable AudioRecordingConfiguration activeRecordingConfiguration(AudioRecord record) {
         Object value = Build.VERSION.SDK_INT >= 29
                 ? invokeOptional(record, "getActiveRecordingConfiguration", new Class<?>[0], new Object[0])
                 : null;
@@ -130,7 +130,7 @@ final class AndroidCompat {
         return phone != null && phone.endCall();
     }
 
-    private static Object invokeOptional(Object receiver, String name, Class<?>[] parameterTypes,
+    private static @Nullable Object invokeOptional(Object receiver, String name, Class<?>[] parameterTypes,
             Object[] arguments) {
         try {
             Method method = receiver.getClass().getMethod(name, parameterTypes);
