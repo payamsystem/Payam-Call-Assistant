@@ -16,6 +16,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.media.AudioManager
+import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import com.jemcik.jemrec.DeepLink
 import com.jemcik.jemrec.R
@@ -56,6 +57,21 @@ import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+internal fun interface AudioModeChangeListener {
+    fun onModeChanged(mode: Int)
+}
+
+@RequiresApi(Build.VERSION_CODES.S)
+private object AudioModeListenerApi31 {
+private object AudioModeListenerApi31 {
+    fun register(context: Context, listener: AudioModeChangeListener): AutoCloseable {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val platformListener = AudioManager.OnModeChangedListener(listener::onModeChanged)
+        audio.addOnModeChangedListener(context.mainExecutor, platformListener)
+        return AutoCloseable { audio.removeOnModeChangedListener(platformListener) }
+    }
+}
+
 /**
  * The app's presence during a call: a foreground service that exists for the
  * length of the call, shows what is happening to it, and collects the recording
@@ -88,20 +104,6 @@ import java.util.concurrent.atomic.AtomicLong
  * which is not a broadcast, so nothing filters it, and is one of the starts
  * Android 12 still permits from the background.
  */
-internal fun interface AudioModeChangeListener {
-    fun onModeChanged(mode: Int)
-}
-
-/** Keeps API-31 audio listener types out of CallMonitorService's load-time signatures. */
-private object AudioModeListenerApi31 {
-    fun register(context: Context, listener: AudioModeChangeListener): AutoCloseable {
-        val audio = context.getSystemService(AudioManager::class.java)
-        val platformListener = AudioManager.OnModeChangedListener(listener::onModeChanged)
-        audio.addOnModeChangedListener(context.mainExecutor, platformListener)
-        return AutoCloseable { audio.removeOnModeChangedListener(platformListener) }
-    }
-}
-
 class CallMonitorService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
