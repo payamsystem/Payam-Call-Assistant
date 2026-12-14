@@ -398,7 +398,7 @@ final class Answering {
             TelecomManager telecom = Platform.telecom;
             boolean ended = false;
             try {
-                ended = step.asks() && telecom != null && telecom.endCall();
+                ended = step.asks() && AndroidCompat.endCall(telecom, Platform.phone);
             } catch (Throwable t) {
                 Ln.e("answer: endCall failed for the message's call", t);
             }
