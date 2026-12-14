@@ -227,7 +227,7 @@ final class PhoneCapture implements AudioCapture {
         // Listening first: a change that comes while the first ask waits is
         // then decided after it, never lost between the two.
         try {
-            AutoCloseable listener = AndroidCompat.listenForAudioMode(am, thread, this::modeChanged);
+            @Nullable AutoCloseable listener = AndroidCompat.listenForAudioMode(am, thread, this::modeChanged);
             modeListener = listener;
             if (listener == null) {
                 // Android 8/9 have no mode-change callback. Poll only while
