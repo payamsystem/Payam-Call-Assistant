@@ -947,7 +947,7 @@ final class Voip {
                 return;
             }
             try {
-                android.media.AudioRecordingConfiguration config =
+                @Nullable android.media.AudioRecordingConfiguration config =
                         AndroidCompat.activeRecordingConfiguration(mic);
                 if (config != null && AndroidCompat.isClientSilenced(config)) {
                     silencedNoted = true;
