@@ -63,7 +63,6 @@ internal fun interface AudioModeChangeListener {
 
 @RequiresApi(Build.VERSION_CODES.S)
 private object AudioModeListenerApi31 {
-private object AudioModeListenerApi31 {
     fun register(context: Context, listener: AudioModeChangeListener): AutoCloseable {
         val audio = context.getSystemService(AudioManager::class.java)
         val platformListener = AudioManager.OnModeChangedListener(listener::onModeChanged)
