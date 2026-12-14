@@ -233,14 +233,11 @@ final class PhoneCapture implements AudioCapture {
                 // Android 8/9 have no mode-change callback. Poll only while
                 // this call capture is alive, and feed changes through the
                 // same settle/recheck path as the modern callback.
-                final int[] lastMode = {am.getMode()};
                 thread.scheduleWithFixedDelay(() -> {
                     try {
-                        int mode = am.getMode();
-                        if (mode != lastMode[0]) {
-                            lastMode[0] = mode;
-                            modeChanged(mode);
-                        }
+                        // modeChanged ignores the unchanged mode and keeps
+                        // the same settle/recheck path as the API-31 callback.
+                        modeChanged(am.getMode());
                     } catch (Throwable t) {
                         Ln.w("recording: could not poll audio mode: " + t);
                     }
