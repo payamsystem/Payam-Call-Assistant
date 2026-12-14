@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -61,6 +62,10 @@ internal fun interface AudioModeChangeListener {
     fun onModeChanged(mode: Int)
 }
 
+internal fun shouldRegisterAudioModeListener(sdkInt: Int): Boolean =
+    sdkInt >= Build.VERSION_CODES.S
+
+@SuppressLint("ObsoleteSdkInt")
 @RequiresApi(Build.VERSION_CODES.S)
 private object AudioModeListenerApi31 {
     fun register(context: Context, listener: AudioModeChangeListener): AutoCloseable {
@@ -103,6 +108,7 @@ private object AudioModeListenerApi31 {
  * which is not a broadcast, so nothing filters it, and is one of the starts
  * Android 12 still permits from the background.
  */
+@SuppressLint("ObsoleteSdkInt")
 class CallMonitorService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -1810,7 +1816,7 @@ class CallMonitorService : Service() {
          *  failed no test (review round 12). */
         @VisibleForTesting
         internal var listenToMode: (Context, AudioModeChangeListener) -> AutoCloseable? = { context, listener ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) AudioModeListenerApi31.register(context, listener) else null
+            if (shouldRegisterAudioModeListener(Build.VERSION.SDK_INT)) AudioModeListenerApi31.register(context, listener) else null
         }
 
         /** Whether the recorder answers as a call leaves its mode with the
