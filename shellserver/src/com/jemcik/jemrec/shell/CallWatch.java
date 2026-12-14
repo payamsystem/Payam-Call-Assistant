@@ -308,7 +308,7 @@ final class CallWatch extends PhoneStateListener {
         // The answering machine follows the mode Android applies by it too
         // (AnswerMachine.pathApplied).
         try {
-            AutoCloseable listener = AndroidCompat.listenForAudioMode(audio, handler::post,
+            @Nullable AutoCloseable listener = AndroidCompat.listenForAudioMode(audio, handler::post,
                     this::audioModeChanged);
             if (listener == null) {
                 lastAudioMode = audio.getMode();
