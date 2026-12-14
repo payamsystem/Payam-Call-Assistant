@@ -8,7 +8,7 @@ import android.media.AudioRecord;
 import android.media.AudioRecordingConfiguration;
 import android.os.Build;
 import android.telephony.PhoneNumberUtils;
-import android.telephony.TelecomManager;
+import android.telecom.TelecomManager;
 import android.telephony.TelephonyManager;
 
 import java.lang.reflect.Method;
@@ -122,12 +122,23 @@ final class AndroidCompat {
         return PhoneNumberUtils.isEmergencyNumber(number);
     }
 
-    @SuppressWarnings("deprecation")
     static boolean endCall(TelecomManager telecom, TelephonyManager phone) {
         if (Build.VERSION.SDK_INT >= 28) {
             return telecom != null && telecom.endCall();
         }
-        return phone != null && phone.endCall();
+        if (phone == null) {
+            return false;
+        }
+        // TelephonyManager.endCall() existed on older releases but is hidden
+        // from the public SDK stubs. The daemon runs as shell; invoke it only
+        // on the pre-API-28 fallback path.
+        try {
+            Method endCall = TelephonyManager.class.getDeclaredMethod("endCall");
+            endCall.setAccessible(true);
+            return Boolean.TRUE.equals(endCall.invoke(phone));
+        } catch (Throwable unavailable) {
+            return false;
+        }
     }
 
     private static @Nullable Object invokeOptional(Object receiver, String name, Class<?>[] parameterTypes,
