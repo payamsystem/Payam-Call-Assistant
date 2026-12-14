@@ -4,7 +4,7 @@
 
 Status: source inventory plus a lint-only API-floor probe. The app minSdk, production daemon DEX floor, runtime behavior, and dependency versions are unchanged.
 
-وضعیت: فهرست‌برداری سورس به‌همراه آزمایش حداقل API در ماژول lint. حداقل SDK برنامه، کف DEX تولیدی دیمون، رفتار زمان اجرا و نسخه وابستگی‌ها بدون تغییر مانده‌اند.
+وضعیت: فهرست‌برداری اولیه تکمیل شده و اصلاحات سازگاری در دیمون در حال اعتبارسنجی متمرکز هستند. حداقل SDK برنامه و کتابخانه ADB همچنان 31 است؛ کف DEX تولیدی نیز به‌صورت پیش‌فرض 31 باقی می‌ماند.
 
 ## Executive finding / نتیجه اصلی
 
@@ -87,7 +87,7 @@ This inventory does not claim that stock Android 8/9 phones expose ADB TCP, that
 
 ## Follow-up daemon source audit / تکمیل ممیزی سورس دیمون
 
-This follow-up records additional API-level blockers found by inspecting the daemon sources after the Phase A inventory. It is still an audit only: no source code, DEX floor, app minimum SDK, or audio behavior is changed.
+This follow-up first records additional API-level blockers found after the Phase A inventory. A subsequent implementation pass now isolates newer framework APIs, adds legacy fallbacks where their semantics are safe, and validates the daemon separately. The app/library minimum SDK and production DEX default remain unchanged.
 
 این بخش، موانع دیگری را ثبت می‌کند که با بررسی مستقیم سورس دیمون پس از فهرست‌برداری فاز A پیدا شدند. این تغییر همچنان فقط ممیزی است و هیچ کد اجرایی، حداقل DEX، حداقل SDK برنامه یا رفتار ضبط صدا را تغییر نمی‌دهد.
 
@@ -129,3 +129,44 @@ This follow-up records additional API-level blockers found by inspecting the dae
 This source audit does not prove that the API-31 references are the only blockers, that hidden APIs behave identically across OEMs, that `VOICE_CALL` is available to the shell on every Android 8/9 device, or that PSTN answering-machine audio can be injected. A full framework-symbol inventory, dependency metadata audit, daemon API-26 build, and physical-device tests remain required.
 
 این ممیزی سورس ثابت نمی‌کند ارجاع‌های API 31 تنها موانع هستند، APIهای مخفی در همه سازندگان یکسان رفتار می‌کنند، منبع `VOICE_CALL` روی تمام دستگاه‌های Android 8/9 برای shell قابل استفاده است یا صدای منشی تلفنی به تماس سیم‌کارتی تزریق می‌شود. فهرست کامل نمادهای framework، ممیزی metadata وابستگی‌ها، build آزمایشی دیمون API 26 و آزمایش گوشی واقعی همچنان لازم‌اند.
+
+
+## Phase B implementation / پیاده‌سازی فاز B
+
+The following source changes are now in the compatibility follow-up branch. They are implementation work, not proof of device-level support:
+
+- The daemon call watcher uses the long-standing `PhoneStateListener` registration path instead of extending API-31 `TelephonyCallback`. This removes API-31 class linkage from the watcher and keeps call-state notifications available on API 26/28.
+- API-31 audio-mode callbacks are registered reflectively. Where the callback does not exist, the phone-call capture polls the audio mode only for the lifetime of that capture, and the VoIP watcher retains its existing bounded polling loop. The call watcher also polls while the daemon is active when the callback is unavailable.
+- `AudioRecord.Builder.setContext`, `setPrivacySensitive`, audio capture-policy/silenced-state queries, active-recording configuration, and the selected communication-device query are resolved only when available. Missing pre-API-29/30/31 observations use conservative defaults; they are not reported as positive capabilities.
+- `Platform.simCallState()` uses the default subscription's `TelephonyManager.getCallState()` before API 31. This is intentionally a single/default-SIM fallback; it does not claim complete multi-SIM visibility.
+- Call termination uses `TelecomManager.endCall()` from API 28 onward and the legacy `TelephonyManager.endCall()` path before API 28. Emergency-number checks use the older `PhoneNumberUtils` API before API 29.
+- `Workarounds` resolves `AttributionSource` by reflection so API-31 framework types are not linked by the shared workaround class on older Android versions.
+- `shellserver/build.sh` keeps `DAEMON_MIN_API=31` as its production default. Setting `DAEMON_MIN_API=26` is an isolated DEX compatibility experiment only; it does not lower the shipped daemon's default floor.
+
+موارد زیر در شاخه تکمیلی سازگاری پیاده‌سازی شده‌اند. این تغییرات کار اجرایی هستند، نه اثبات پشتیبانی روی دستگاه واقعی:
+
+- پایش تماس دیمون به‌جای ارث‌بری از `TelephonyCallback` سطح API 31، از مسیر قدیمی‌تر و سازگار `PhoneStateListener` استفاده می‌کند.
+- callback تغییر حالت صوتی API 31 به‌صورت reflective ثبت می‌شود. در نسخه‌هایی که این callback وجود ندارد، پایش تماس و تماس‌های VoIP از polling محدود به طول عمر watcher/capture استفاده می‌کنند.
+- متدهای جدید `AudioRecord.Builder`، تنظیم privacy، سیاست ضبط، وضعیت silenced، پیکربندی ضبط فعال و دستگاه ارتباطی فقط در صورت وجود و از طریق reflection خوانده می‌شوند. نبود این قابلیت‌ها با مقدار محافظه‌کارانه گزارش می‌شود و به‌عنوان قابلیت موجود تفسیر نمی‌شود.
+- پیش از API 31، `Platform.simCallState()` از `TelephonyManager.getCallState()` برای سیم‌کارت پیش‌فرض استفاده می‌کند. این fallback پوشش کامل چندسیم‌کارته را تضمین نمی‌کند.
+- پایان تماس از API 28 به بعد از `TelecomManager.endCall()` و پیش از آن از مسیر قدیمی `TelephonyManager.endCall()` استفاده می‌کند. بررسی شماره اضطراری در نسخه‌های پیش از API 29 از `PhoneNumberUtils` استفاده می‌کند.
+- `Workarounds` نوع `AttributionSource` را با reflection می‌خواند تا کلاس مشترک به نوع API 31 وابستگی مستقیم نداشته باشد.
+- مقدار پیش‌فرض تولیدی `DAEMON_MIN_API=31` باقی مانده است. مقدار `DAEMON_MIN_API=26` فقط برای آزمایش مستقل ساخت DEX است و کف نسخه تولیدی را تغییر نمی‌دهد.
+
+### Focused CI policy / سیاست CI متمرکز
+
+- Documentation-only changes run the documentation generator/consistency check only.
+- Daemon-only changes run `:daemon-tests:test`, `:daemon-lint:lint`, and the isolated API-26 daemon compile/DEX experiment. They do not rebuild the app APK or rerun R8.
+- Changes that can affect app code, dependencies, Gradle, tooling, or the release pipeline continue to run the full Android validation workflow.
+- Full release validation remains an explicit release-stage activity.
+
+- تغییرات صرفاً مستنداتی فقط بررسی تولید و یکپارچگی مستندات را اجرا می‌کنند.
+- تغییرات صرفاً مربوط به دیمون فقط تست‌های دیمون، Lint دیمون و آزمایش مستقل compile/DEX با API 26 را اجرا می‌کنند؛ APK برنامه دوباره ساخته نمی‌شود و R8 تکراری اجرا نمی‌شود.
+- تغییرات کد برنامه، وابستگی‌ها، Gradle، ابزارها یا خط انتشار همچنان بررسی کامل اندروید را اجرا می‌کنند.
+- اعتبارسنجی کامل انتشار برای مرحله انتشار نگه داشته می‌شود.
+
+### Remaining proof / شواهد باقی‌مانده
+
+The app and libadb still declare API 31 minimums, so the application is not installable on Android 8/9 yet. The production daemon DEX still defaults to API 31. Resolved dependency AAR metadata and the merged app manifest have not yet been cleared for API 26. The API-26 DEX experiment cannot establish hidden-API availability, ADB TCP reachability, VOICE_CALL access, two-way PSTN capture, or answering-machine audio injection. Physical Android 8/API26 and Android 9/API28 device testing remains mandatory before any support claim.
+
+حداقل SDK برنامه و libadb هنوز 31 است؛ بنابراین خود برنامه هنوز روی Android 8/9 نصب نمی‌شود. DEX تولیدی دیمون نیز همچنان به‌صورت پیش‌فرض API 31 است. metadata واقعی AARهای resolveشده و Manifest نهایی برنامه هنوز برای API 26 تأیید نشده‌اند. آزمایش DEX با API 26 دسترسی به APIهای مخفی، بازبودن ADB TCP، دسترسی به VOICE_CALL، ضبط دوطرفه تماس سیم‌کارتی یا تزریق صدای منشی تلفنی را ثابت نمی‌کند. پیش از هر ادعای پشتیبانی، آزمایش روی دستگاه واقعی Android 8/API26 و Android 9/API28 الزامی است.
