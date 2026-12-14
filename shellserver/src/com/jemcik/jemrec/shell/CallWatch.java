@@ -177,6 +177,7 @@ final class CallWatch extends PhoneStateListener {
     }
 
     private final AudioManager audio;
+    private final Handler handler;
     /** What the events mean - see CallStates; this class only feeds it. */
     private final CallStates states;
     /** The executor it is registered with: Telecom looked at as each state
@@ -199,6 +200,7 @@ final class CallWatch extends PhoneStateListener {
 
     CallWatch(AudioManager audio, Handler handler) {
         this.audio = audio;
+        this.handler = handler;
         this.arrivals = new Arrivals(() -> {
             // Any call first: a phone call Telecom adds between the two asks
             // then reads as the phone's, not as an app's (review round 2 of
@@ -311,7 +313,7 @@ final class CallWatch extends PhoneStateListener {
             @Nullable AutoCloseable listener = AndroidCompat.listenForAudioMode(audio, handler::post,
                     this::audioModeChanged);
             if (listener == null) {
-                lastAudioMode = audio.getMode();
+                lastAudioMode = Integer.MIN_VALUE;
                 handler.postDelayed(modePoll, MODE_POLL_MS);
             }
             // The listener tells changes only (AOSP's registerModeDispatcher
@@ -366,7 +368,7 @@ final class CallWatch extends PhoneStateListener {
             Ln.w("callwatch: could not poll audio mode: " + t);
         }
         if (callWatch == this) {
-            Platform.mainHandler.postDelayed(modePoll, MODE_POLL_MS);
+            handler.postDelayed(modePoll, MODE_POLL_MS);
         }
     }
 
