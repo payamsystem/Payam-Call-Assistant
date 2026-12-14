@@ -373,7 +373,7 @@ final class CallWatch extends PhoneStateListener {
     }
 
     @Override
-    public void onCallStateChanged(int state) {
+    public void onCallStateChanged(int state, String phoneNumber) {
         // Before anything else, so the self-test sees every event that
         // arrived, whatever came of it.
         callEvents.incrementAndGet();
