@@ -83,3 +83,49 @@ No dependency is marked API-26-compatible in this inventory without checking the
 This inventory does not claim that stock Android 8/9 phones expose ADB TCP, that the app can enable it without user/device setup, that shell APIs are stable across OEMs, or that two-way PSTN capture/answering-machine injection will work on those releases.
 
 این سند ادعا نمی‌کند گوشی‌های معمولی Android 8/9 پورت ADB TCP را باز دارند، برنامه بدون setup کاربر/دستگاه می‌تواند آن را فعال کند، APIهای shell بین سازندگان ثابت‌اند یا ضبط دوطرفه تماس سیم‌کارتی و تزریق صدای منشی تلفنی در این نسخه‌ها کار خواهد کرد.
+
+
+## Follow-up daemon source audit / تکمیل ممیزی سورس دیمون
+
+This follow-up records additional API-level blockers found by inspecting the daemon sources after the Phase A inventory. It is still an audit only: no source code, DEX floor, app minimum SDK, or audio behavior is changed.
+
+این بخش، موانع دیگری را ثبت می‌کند که با بررسی مستقیم سورس دیمون پس از فهرست‌برداری فاز A پیدا شدند. این تغییر همچنان فقط ممیزی است و هیچ کد اجرایی، حداقل DEX، حداقل SDK برنامه یا رفتار ضبط صدا را تغییر نمی‌دهد.
+
+| File / class | Confirmed source reference | API 26/28 risk and required treatment |
+|---|---|---|
+| `PhoneCapture.java` | Stores `AudioManager.OnModeChangedListener` as a field and registers/removes it directly. | API 31 callback must not remain in a class loaded on API 26/28. Isolate registration behind a separately loaded API-31 helper or use the existing polling fallback on older releases. Keep the current settle/recheck and capture-swap logic intact. |
+| `Voip.java` — `Watch` | Stores `AudioManager.OnModeChangedListener` and directly calls `addOnModeChangedListener` / `removeOnModeChangedListener`. | Same verifier/linkage risk as `PhoneCapture`. Its existing polling fallback is suitable as the legacy behavior, but the API-31 listener type and calls must be isolated, not merely wrapped in `try/catch`. |
+| `Voip.java` — audio record construction | Uses `AudioRecord.Builder.setContext(...)` on the API-31+ path. | The API-31 method must be invoked only through an API-gated helper/reflection path. Preserve the existing legacy AudioRecord construction path; verify its behavior on API 26/28. |
+| `Workarounds.java` | Imports and directly references `android.content.AttributionSource` in the API-31+ `native_setup` branch. | A direct framework type reference in this class may cause verifier/linkage trouble on older Android even though the branch is guarded. Move the API-31 implementation into a separately loaded helper or resolve the class and methods reflectively by name. Keep the pre-31 `native_setup` signature separate and test it on both releases. |
+| `Platform.simCallState()` | Reflectively obtains `SubscriptionManager.getActiveSubscriptionIdList()`, then directly calls `TelephonyManager.getCallStateForSubscription()`. | The latter is API 31. The current catch-all converts failure to `SIM_UNKNOWN`, but does not prove class verification safety or preserve call detection. Add a pre-31 fallback based on the API available there (at minimum default `TelephonyManager.getCallState()`), document its multi-SIM limitations, and test single-/dual-SIM behavior. |
+| `shellserver/build.sh` | D8 is explicitly invoked with `--min-api 31`. | Even after source references are isolated, the current daemon DEX remains unsuitable for API 26/28. Lowering this flag is a separate build experiment and must follow source audit plus API-26/28 lint/build checks; do not change the production artifact yet. |
+
+### API references that are not themselves blockers / ارجاع‌هایی که به‌تنهایی مانع نیستند
+
+- `AudioManager.AudioPlaybackCallback` is available from API 26 and `AudioManager.AudioRecordingCallback` from API 24. They can remain in the API-26 daemon after compile/lint and runtime verification.
+- `AudioRecord.Builder` predates API 26; the identified concern is the newer `setContext` method, not the builder class itself.
+- The API-31 listener fallback must not silently change the current Android 12+ callback-driven behavior. For API 26/28, polling should be bounded to the active recording/watch lifecycle and retain the existing settle/recheck semantics.
+
+- `AudioManager.AudioPlaybackCallback` از API 26 و `AudioManager.AudioRecordingCallback` از API 24 در دسترس‌اند؛ پس از بررسی build/lint و اجرای واقعی می‌توانند در دیمون API 26 باقی بمانند.
+- خود `AudioRecord.Builder` قدیمی‌تر از API 26 است؛ مانع شناسایی‌شده متد جدیدتر `setContext` است، نه کلاس Builder.
+- fallback مربوط به listener نباید رفتار callbackمحور Android 12 به بالا را تغییر دهد. در API 26/28، polling باید فقط در طول عمر فعال ضبط/پایش اجرا شود و منطق فعلی settle/recheck را حفظ کند.
+
+### Ordered implementation gates / ترتیب اجرای اصلاحات
+
+1. Isolate the API-31 audio-mode listener references in both `PhoneCapture` and `Voip.Watch`, retaining a legacy polling path.
+2. Isolate `AudioRecord.Builder.setContext` and `AttributionSource` references so API-26/28 class loading does not resolve API-31 symbols.
+3. Add a pre-31 SIM call-state fallback and tests that explicitly report its multi-SIM limitation.
+4. Run daemon lint against API 26 (not only API 31), compile and dex with a dedicated API-26 experiment, and inspect the resulting DEX for newer framework references.
+5. Only after these pass, evaluate audio-source availability and call capture on physical API-26/API-28 devices. Do not equate daemon startup with successful two-way call recording.
+
+۱. ارجاع‌های listener سطح ۳۱ در هر دو کلاس `PhoneCapture` و `Voip.Watch` جدا شوند و polling قدیمی حفظ شود.
+۲. ارجاع‌های `AudioRecord.Builder.setContext` و `AttributionSource` ایزوله شوند تا بارگذاری کلاس در API 26/28 به نمادهای API 31 وابسته نباشد.
+۳. fallback تشخیص وضعیت تماس سیم‌کارت برای نسخه‌های پیش از ۳۱ اضافه شود و محدودیت آن در گوشی‌های چندسیم‌کارته با تست روشن شود.
+۴. lint دیمون با حداقل API 26 اجرا شود (نه فقط 31)، سپس build و DEX آزمایشی API 26 ساخته و ارجاع‌های جدیدتر framework در آن بررسی شوند.
+۵. فقط پس از موفقیت این مراحل، منبع‌های صوتی و ضبط تماس روی گوشی واقعی API 26/28 آزمایش شوند. اجرای دیمون به معنی موفقیت ضبط دوطرفه تماس نیست.
+
+### Explicit non-claims / مواردی که همچنان ادعا نمی‌کنیم
+
+This source audit does not prove that the API-31 references are the only blockers, that hidden APIs behave identically across OEMs, that `VOICE_CALL` is available to the shell on every Android 8/9 device, or that PSTN answering-machine audio can be injected. A full framework-symbol inventory, dependency metadata audit, daemon API-26 build, and physical-device tests remain required.
+
+این ممیزی سورس ثابت نمی‌کند ارجاع‌های API 31 تنها موانع هستند، APIهای مخفی در همه سازندگان یکسان رفتار می‌کنند، منبع `VOICE_CALL` روی تمام دستگاه‌های Android 8/9 برای shell قابل استفاده است یا صدای منشی تلفنی به تماس سیم‌کارتی تزریق می‌شود. فهرست کامل نمادهای framework، ممیزی metadata وابستگی‌ها، build آزمایشی دیمون API 26 و آزمایش گوشی واقعی همچنان لازم‌اند.
